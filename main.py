@@ -1,6 +1,6 @@
 import os, sys, socket, secrets, time, io, threading, webbrowser, ipaddress
 from pathlib import Path
-import aiofiles, qrcode, uvicorn
+import aiofiles, uvicorn
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -55,9 +55,6 @@ def existing(name):
     p=SHARED/safe_name(name)
     if p.is_symlink() or not p.is_file(): raise HTTPException(404,'File not found')
     return p
-def qr(url):
-    b=io.BytesIO(); qrcode.make(url).save(b,format='PNG')
-    return Response(b.getvalue(),media_type='image/png')
 @app.get('/')
 def home(): return FileResponse(ASSETS/'static/index.html')
 @app.get('/bootstrap')
@@ -76,8 +73,6 @@ def login(r:Request,data:Login):
     if not secrets.compare_digest(data.pin,PIN): ATTEMPTS[ip]=a+[now]; raise HTTPException(401,'Incorrect PIN')
     token=secrets.token_urlsafe(32); SESSIONS[token]=now+43200; ATTEMPTS.pop(ip,None)
     res=JSONResponse({'ok':True}); res.set_cookie('session',token,httponly=True,samesite='strict',max_age=43200); return res
-@app.get('/qr')
-def main_qr(r:Request): admin(r); return qr(base_url())
 def listing(folder):
     return [{'name':p.name,'size':p.stat().st_size} for p in sorted(folder.iterdir()) if p.is_file() and not p.is_symlink() and not p.name.startswith('.')]
 @app.get('/files')
@@ -105,17 +100,6 @@ async def share(r:Request,filename:str): admin(r); return await save_stream(r,SH
 @app.get('/download/{filename}')
 def download(r:Request,filename:str):
     auth(r); p=existing(filename); return FileResponse(p,filename=p.name,media_type='application/octet-stream')
-@app.get('/direct-qr/{filename}')
-def direct_qr(r:Request,filename:str):
-    admin(r); p=existing(filename); token=secrets.token_urlsafe(32); LINKS[token]=(p.name,time.monotonic()+600,p.stat().st_mtime_ns,p.stat().st_size)
-    return qr(f'{base_url()}/instant/{token}')
-@app.get('/instant/{token}')
-def instant(token:str):
-    info=LINKS.get(token)
-    if not info or info[1]<time.monotonic(): raise HTTPException(404,'Link expired or invalid')
-    p=existing(info[0]); st=p.stat()
-    if (st.st_mtime_ns,st.st_size)!=info[2:]: raise HTTPException(410,'File changed')
-    return FileResponse(p,filename=p.name,media_type='application/octet-stream')
 class Clipboard(BaseModel): text:str
 @app.get('/clipboard')
 def get_clip(r:Request): auth(r); return CLIP
@@ -132,7 +116,78 @@ def open_folder(r:Request):
     if os.name!='nt': raise HTTPException(501,'Windows only')
     os.startfile(str(RECEIVED)); return {'ok':True}
 app.mount('/static',StaticFiles(directory=ASSETS/'static'),name='static')
-if __name__=='__main__':
-    print(f'Phone: {base_url()} | PIN: {PIN}\nStop server with Ctrl+C')
-    threading.Timer(1.5,lambda:webbrowser.open(f'http://127.0.0.1:{PORT}/bootstrap?key={OWNER}')).start()
-    uvicorn.run(app,host='0.0.0.0',port=PORT,access_log=False,proxy_headers=False)
+
+def launch():
+    import tkinter as tk
+    from tkinter import ttk, messagebox
+    root=tk.Tk()
+    root.title('Transfer 2.0 — Offline file transfer')
+    root.geometry('570x430')
+    root.minsize(500,400)
+    root.configure(bg='#eef2f8')
+    frame=ttk.Frame(root,padding=24); frame.pack(fill='both',expand=True)
+    ttk.Label(frame,text='Transfer 2.0',font=('Segoe UI',25,'bold')).pack(anchor='w')
+    ttk.Label(frame,text='Local Wi-Fi • No internet required').pack(anchor='w',pady=(0,18))
+    state=tk.StringVar(value='Server stopped')
+    address=tk.StringVar(value=base_url())
+    pin=tk.StringVar(value='—')
+    ttk.Label(frame,textvariable=state,font=('Segoe UI',13,'bold')).pack(anchor='w')
+    ttk.Label(frame,text='Open this link in your phone browser:').pack(anchor='w',pady=(16,3))
+    ttk.Entry(frame,textvariable=address,state='readonly',font=('Segoe UI',14)).pack(fill='x')
+    ttk.Label(frame,textvariable=pin,font=('Segoe UI',14,'bold')).pack(anchor='w',pady=8)
+    server=None; worker=None; opened=False; failure=[]
+    def open_browser():
+        if server and server.started and worker.is_alive():
+            webbrowser.open(f'http://127.0.0.1:{PORT}/bootstrap?key={OWNER}')
+    def copy_link():
+        root.clipboard_clear(); root.clipboard_append(address.get())
+    def start():
+        nonlocal server,worker,opened
+        global PIN,OWNER
+        if worker and worker.is_alive(): return
+        PIN=f'{secrets.randbelow(10000):04d}'; OWNER=secrets.token_urlsafe(32)
+        SESSIONS.clear(); ATTEMPTS.clear(); opened=False; failure.clear()
+        server=uvicorn.Server(uvicorn.Config(app,host='0.0.0.0',port=PORT,access_log=False,proxy_headers=False,log_config=None))
+        def run():
+            try: server.run()
+            except BaseException as e: failure.append(str(e))
+        worker=threading.Thread(target=run,daemon=True); worker.start()
+        state.set('Starting server…')
+    def stop():
+        if server: server.should_exit=True
+        state.set('Stopping server…')
+    def tick():
+        nonlocal opened
+        address.set(base_url())
+        alive=bool(worker and worker.is_alive())
+        running=bool(alive and server.started and not server.should_exit)
+        start_btn.config(state='disabled' if alive else 'normal')
+        stop_btn.config(state='normal' if running else 'disabled')
+        browser_btn.config(state='normal' if running else 'disabled')
+        if running:
+            state.set('Server running • Ready to transfer')
+            pin.set('Connection PIN: '+PIN)
+            if not opened: opened=True; open_browser()
+        elif not alive:
+            state.set('Server stopped' if not failure else 'Server failed: '+failure[-1])
+            pin.set('—')
+        root.after(500,tick)
+    bar=ttk.Frame(frame); bar.pack(fill='x',pady=8)
+    start_btn=ttk.Button(bar,text='Start Server',command=start); start_btn.pack(side='left',padx=(0,8))
+    stop_btn=ttk.Button(bar,text='Stop Server',command=stop,state='disabled'); stop_btn.pack(side='left')
+    bar2=ttk.Frame(frame); bar2.pack(fill='x',pady=8)
+    ttk.Button(bar2,text='Copy phone link',command=copy_link).pack(side='left',padx=(0,8))
+    browser_btn=ttk.Button(bar2,text='Open dashboard',command=open_browser,state='disabled'); browser_btn.pack(side='left')
+    ttk.Label(frame,text='Connect phone and laptop to the same Wi-Fi or phone hotspot.\nTurn mobile data off if desired. Keep this window open.',wraplength=490).pack(anchor='w',pady=10)
+    def close():
+        if worker and worker.is_alive():
+            if not messagebox.askyesno('Stop server','Stop the server and close? Active transfers may be interrupted.'): return
+            stop()
+            def wait():
+                if worker.is_alive(): root.after(200,wait)
+                else: root.destroy()
+            wait()
+        else: root.destroy()
+    root.protocol('WM_DELETE_WINDOW',close)
+    tick(); root.mainloop()
+if __name__=='__main__': launch()
