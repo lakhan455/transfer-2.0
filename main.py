@@ -1,6 +1,9 @@
 import os, sys, socket, secrets, time, io, threading, webbrowser, ipaddress
 from pathlib import Path
 import aiofiles, uvicorn
+import sqlite3
+from datetime import datetime, timezone
+from starlette.background import BackgroundTask
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -10,10 +13,11 @@ ASSETS=Path(__file__).resolve().parent
 BASE=Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else ASSETS
 SHARED=BASE/'shared'; RECEIVED=BASE/'received'
 for p in (SHARED,RECEIVED): p.mkdir(exist_ok=True)
+HISTORY_DB=BASE/'transfer-history.sqlite3'
 PORT=int(os.getenv('DROPZONE_PORT','8000'))
 PIN=f'{secrets.randbelow(10000):04d}'
 OWNER=secrets.token_urlsafe(32)
-SESSIONS={}; ATTEMPTS={}; LINKS={}; CLIP={'text':'','version':0}
+SESSIONS={}; ATTEMPTS={}; CLIP={'text':'','version':0}
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 
 def local_ip():
@@ -73,6 +77,22 @@ def login(r:Request,data:Login):
     if not secrets.compare_digest(data.pin,PIN): ATTEMPTS[ip]=a+[now]; raise HTTPException(401,'Incorrect PIN')
     token=secrets.token_urlsafe(32); SESSIONS[token]=now+43200; ATTEMPTS.pop(ip,None)
     res=JSONResponse({'ok':True}); res.set_cookie('session',token,httponly=True,samesite='strict',max_age=43200); return res
+def record(direction,name,size,peer):
+    with sqlite3.connect(HISTORY_DB,timeout=10) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, direction TEXT, name TEXT, size INTEGER, peer TEXT, stamp TEXT)")
+        db.execute("INSERT INTO history(direction,name,size,peer,stamp) VALUES(?,?,?,?,?)",(direction,name,size,peer,datetime.now(timezone.utc).isoformat()))
+@app.get('/history')
+def history(r:Request):
+    auth(r)
+    peer=r.cookies.get('session','')
+    with sqlite3.connect(HISTORY_DB,timeout=10) as db:
+        db.row_factory=sqlite3.Row
+        db.execute("CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, direction TEXT, name TEXT, size INTEGER, peer TEXT, stamp TEXT)")
+        if owner(r):
+            rows=db.execute("SELECT direction,name,size,stamp FROM history ORDER BY id DESC LIMIT 500").fetchall()
+        else:
+            rows=db.execute("SELECT direction,name,size,stamp FROM history WHERE peer=? ORDER BY id DESC LIMIT 500",(peer,)).fetchall()
+        return [dict(row) for row in rows]
 def listing(folder):
     return [{'name':p.name,'size':p.stat().st_size} for p in sorted(folder.iterdir()) if p.is_file() and not p.is_symlink() and not p.name.startswith('.')]
 @app.get('/files')
@@ -94,12 +114,23 @@ async def save_stream(r,folder,name):
         return {'name':target.name,'size':size}
     finally: temp.unlink(missing_ok=True)
 @app.post('/upload')
-async def upload(r:Request,filename:str): auth(r); return await save_stream(r,RECEIVED,filename)
+async def upload(r:Request,filename:str):
+    auth(r)
+    result=await save_stream(r,RECEIVED,filename)
+    await __import__('asyncio').to_thread(record,'Received on laptop',result['name'],result['size'],r.cookies.get('session',''))
+    return result
 @app.post('/share')
-async def share(r:Request,filename:str): admin(r); return await save_stream(r,SHARED,filename)
+async def share(r:Request,filename:str):
+    admin(r)
+    result=await save_stream(r,SHARED,filename)
+    await __import__('asyncio').to_thread(record,'Shared from laptop',result['name'],result['size'],'')
+    return result
 @app.get('/download/{filename}')
 def download(r:Request,filename:str):
-    auth(r); p=existing(filename); return FileResponse(p,filename=p.name,media_type='application/octet-stream')
+    auth(r); p=existing(filename)
+    # Record requests, not proof that the browser saved the complete file.
+    record('Download requested',p.name,p.stat().st_size,r.cookies.get('session',''))
+    return FileResponse(p,filename=p.name,media_type='application/octet-stream')
 class Clipboard(BaseModel): text:str
 @app.get('/clipboard')
 def get_clip(r:Request): auth(r); return CLIP
@@ -122,7 +153,7 @@ def launch():
     from tkinter import ttk, messagebox
     root=tk.Tk()
     root.title('Transfer 2.0 — Offline file transfer')
-    root.geometry('570x430')
+    root.geometry('620x480')
     root.minsize(500,400)
     root.configure(bg='#eef2f8')
     frame=ttk.Frame(root,padding=24); frame.pack(fill='both',expand=True)
@@ -132,7 +163,7 @@ def launch():
     address=tk.StringVar(value=base_url())
     pin=tk.StringVar(value='—')
     ttk.Label(frame,textvariable=state,font=('Segoe UI',13,'bold')).pack(anchor='w')
-    ttk.Label(frame,text='Open this link in your phone browser:').pack(anchor='w',pady=(16,3))
+    ttk.Label(frame,text='Type this address in Chrome on your phone:').pack(anchor='w',pady=(16,3))
     ttk.Entry(frame,textvariable=address,state='readonly',font=('Segoe UI',14)).pack(fill='x')
     ttk.Label(frame,textvariable=pin,font=('Segoe UI',14,'bold')).pack(anchor='w',pady=8)
     server=None; worker=None; opened=False; failure=[]
@@ -147,7 +178,7 @@ def launch():
         if worker and worker.is_alive(): return
         PIN=f'{secrets.randbelow(10000):04d}'; OWNER=secrets.token_urlsafe(32)
         SESSIONS.clear(); ATTEMPTS.clear(); opened=False; failure.clear()
-        server=uvicorn.Server(uvicorn.Config(app,host='0.0.0.0',port=PORT,access_log=False,proxy_headers=False,log_config=None))
+        server=uvicorn.Server(uvicorn.Config(app,host='0.0.0.0',port=PORT,access_log=False,proxy_headers=False,log_config=None,log_level='critical'))
         def run():
             try: server.run()
             except BaseException as e: failure.append(str(e))
@@ -178,6 +209,7 @@ def launch():
     bar2=ttk.Frame(frame); bar2.pack(fill='x',pady=8)
     ttk.Button(bar2,text='Copy phone link',command=copy_link).pack(side='left',padx=(0,8))
     browser_btn=ttk.Button(bar2,text='Open dashboard',command=open_browser,state='disabled'); browser_btn.pack(side='left')
+    ttk.Button(frame,text='Open received files',command=lambda:os.startfile(str(RECEIVED)) if os.name=='nt' else None).pack(anchor='w',pady=4)
     ttk.Label(frame,text='Connect phone and laptop to the same Wi-Fi or phone hotspot.\nTurn mobile data off if desired. Keep this window open.',wraplength=490).pack(anchor='w',pady=10)
     def close():
         if worker and worker.is_alive():
