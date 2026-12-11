@@ -153,6 +153,10 @@ def launch():
     from tkinter import ttk, messagebox
     root=tk.Tk()
     root.title('Transfer 2.0 — Offline file transfer')
+    icon=ASSETS/'assets/transfer.ico'
+    if icon.exists():
+        try: root.iconbitmap(str(icon))
+        except tk.TclError: pass
     root.geometry('620x480')
     root.minsize(500,400)
     root.configure(bg='#eef2f8')
