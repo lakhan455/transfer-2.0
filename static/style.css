@@ -30,3 +30,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 footer{letter-spacing:0}
 @media(max-width:720px){main{padding:14px}header{padding:16px;margin-bottom:16px}header h1{font-size:24px}#panel{grid-template-columns:1fr;gap:12px}section{padding:18px}#desktop{grid-column:auto}.qrgrid{gap:16px}.drop{min-height:120px}.actions button{flex:1}#login{margin:24px auto;padding:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+#historySection{grid-column:1/-1}.historyRow{display:grid;gap:5px;padding:12px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.historyRow small{letter-spacing:0}.hint{color:#64748b;font-size:13px}#history{max-height:360px;overflow:auto}#desktop small{display:block;margin-top:16px}
