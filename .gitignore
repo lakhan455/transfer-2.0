@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.pytest_cache/
+shared/*
+received/*
+!shared/.gitkeep
+!received/.gitkeep
+build/
+dist/
+*.spec
