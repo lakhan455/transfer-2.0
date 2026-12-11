@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -20,7 +20,7 @@ jobs:
       - name: Check frontend syntax
         run: node --check static/app.js
       - name: Build standalone executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --name Transfer --add-data "static;static" --collect-submodules uvicorn --collect-submodules qrcode main.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Transfer --add-data "static;static" --collect-submodules uvicorn main.py
       - name: Package application
         shell: pwsh
         run: |
@@ -30,3 +30,17 @@ jobs:
           name: Transfer-2.0-Windows
           path: dist/
           if-no-files-found: error
+      - name: Publish public Windows download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/* -DestinationPath Transfer-Windows.zip -Force
+          gh release view v2.1 --repo "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v2.1 --repo "${{ github.repository }}" --title "Transfer 2.1 for Windows" --notes "Offline local-link transfer. No QR required."
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          gh release upload v2.1 Transfer-Windows.zip --clobber --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
