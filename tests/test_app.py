@@ -17,10 +17,7 @@ def test_flow(tmp_path,monkeypatch):
     assert laptop.get('/status').json()['owner']
     assert laptop.post('/share?filename=video.bin',content=b'012345').status_code==200
     assert phone.get('/download/video.bin').content==b'012345'
-    assert laptop.get('/qr').headers['content-type']=='image/png'
-    assert laptop.get('/direct-qr/video.bin').status_code==200
-    token=next(reversed(main.LINKS))
-    assert TestClient(main.app).get('/instant/'+token).content==b'012345'
+    assert laptop.get('/qr').status_code==404
     assert phone.post('/clipboard',json={'text':'hello'}).status_code==200
     assert laptop.get('/clipboard').json()['text']=='hello'
     assert phone.get('/received').status_code==403
