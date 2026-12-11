@@ -1,5 +1,3 @@
-# Transfer 2.0 — Offline Local Dropzone
+# Transfer 2.0
 
-Windows + mobile browser. Run setup-online.bat once, then start.bat. Turn off mobile data, enable phone hotspot, connect laptop, scan QR, enter PIN. No internet needed during transfer. Use trusted private networks only: HTTP is unencrypted. Instant download links expire in 10 minutes and anyone holding the link can download that file. No port forwarding. Shared/received files stay local. Physical device and large-file benchmarks are not yet verified.
-
-For the standalone Windows build, download the artifact from GitHub Actions after a successful build. Extract and run Transfer.exe. Stop with Ctrl+C. Files are stored under the application folder. Use a writable folder. Firewall script is optional and requires administrator privileges. No automatic hotspot creation or interrupted upload resume.
+Offline two-way file transfer for Windows and mobile browsers. Download the Windows app from [Releases](https://github.com/lakhan455/transfer-2.0/releases). Extract to a writable folder, open Transfer.exe, click Start Server and enter the displayed local address and PIN in your phone browser. Both devices must share trusted Wi-Fi or a phone hotspot. Internet is not required for transfers. Laptop files appear in the phone download list; mobile uploads arrive in received/. Browser downloads require a tap. No QR or cloud. HTTP is unencrypted. Use trusted private networks. Do not forward port 8000. For source usage run setup-online.bat once then start.bat. Actual Windows and large-file speed testing pending.
