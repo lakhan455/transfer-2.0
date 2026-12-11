@@ -14,13 +14,15 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt pytest httpx pyinstaller
+        run: python -m pip install -r requirements.txt pytest httpx pyinstaller pillow
       - name: Test backend
         run: python -m pytest -q
       - name: Check frontend syntax
         run: node --check static/app.js
+      - name: Generate application icon
+        run: python tools/make_icon.py
       - name: Build standalone executable
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Transfer --add-data "static;static" --collect-submodules uvicorn main.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name Transfer --icon assets/transfer.ico --add-data "assets;assets" --add-data "static;static" --collect-submodules uvicorn main.py
       - name: Package application
         shell: pwsh
         run: |
@@ -37,10 +39,10 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path dist/* -DestinationPath Transfer-Windows.zip -Force
-          gh release view v2.1 --repo "${{ github.repository }}" 2>$null
+          gh release view v2.2 --repo "${{ github.repository }}" 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create v2.1 --repo "${{ github.repository }}" --title "Transfer 2.1 for Windows" --notes "Offline local-link transfer. No QR required."
+            gh release create v2.2 --repo "${{ github.repository }}" --title "Transfer 2.2 for Windows" --notes "Offline local-link transfer with history and custom Windows icon. No QR required."
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          gh release upload v2.1 Transfer-Windows.zip --clobber --repo "${{ github.repository }}"
+          gh release upload v2.2 Transfer-Windows.zip --clobber --repo "${{ github.repository }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
