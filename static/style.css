@@ -1,1 +1,32 @@
 *{box-sizing:border-box}body{margin:0;background:#eef2f8;color:#14213d;font:16px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:22px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 24px}h1{margin:4px 0;font-size:clamp(26px,5vw,38px)}h2{font-size:18px;margin:0 0 16px}small,footer{color:#53647d;font-size:12px;letter-spacing:.06em}section{background:white;border:1px solid #dce4ef;border-radius:16px;padding:20px;margin:14px 0}button,input,textarea{font:inherit}button{border:0;border-radius:9px;background:#2563eb;color:white;padding:11px 16px;cursor:pointer}button.secondary{background:#e8eef8;color:#14213d}input,textarea{max-width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:12px}textarea{width:100%;resize:vertical}.drop{display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;border:2px dashed #91a9cc;background:#f8fafc;border-radius:12px;padding:24px;cursor:pointer}.drop.over{background:#dbeafe}.drop input{width:100%;border:0;max-width:280px}.qrgrid{display:flex;align-items:center;gap:20px;flex-wrap:wrap}img{width:190px;max-width:100%;height:auto}.file{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e8eef8;padding:12px 0}.file span{overflow-wrap:anywhere;min-width:0}.file a{color:#2563eb;white-space:nowrap}.actions{display:flex;gap:10px;margin-top:10px}progress{width:100%;accent-color:#0d9488}#status{font-size:12px;background:#d9f3ee;padding:8px 12px;border-radius:20px;white-space:nowrap}#message{color:#a32b2b;overflow-wrap:anywhere}footer{text-align:center;margin:24px 0}#code{letter-spacing:.15em} [hidden]{display:none!important}
+/* Transfer 2.0 responsive desktop workspace */
+:root{color-scheme:light;--ink:#14213d;--muted:#64748b;--blue:#2563eb;--line:#dce4ef}
+body{background:#f1f5f9;color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;padding:28px 32px}
+header{margin:0 0 26px;padding:20px 24px;background:#14213d;color:#fff;border-radius:16px}
+header small{color:#a8bddb;letter-spacing:.14em;font-weight:600}
+header h1{font-size:30px;letter-spacing:-.04em}
+#status{color:#065f46;font-weight:700}
+#panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+section{margin:0;padding:24px;box-shadow:0 2px 8px #14213d06;border-radius:16px;min-width:0}
+section h2{font-size:16px;letter-spacing:-.02em;color:var(--ink)}
+#desktop{grid-column:1/-1;background:#fff}
+.qrgrid{gap:32px;align-items:center}
+.qrgrid img{width:180px;border:1px solid var(--line);border-radius:12px;padding:8px}
+#url{font-family:monospace;overflow-wrap:anywhere;color:var(--blue);font-size:15px}
+#code{font-size:36px;color:var(--ink);font-variant-numeric:tabular-nums}
+.drop{min-height:144px;justify-content:center;background:#f8fafc;border-color:#a8bddb;color:#334155;font-weight:600;transition:background .15s,border-color .15s}
+.drop:hover,.drop:focus-within,.drop.over{background:#e8eef8;border-color:var(--blue)}
+.drop input{font-size:13px;font-weight:400;padding:0}
+input::file-selector-button{border:0;background:#2563eb;color:white;padding:10px 14px;border-radius:8px;margin-right:10px;cursor:pointer}
+button{font-weight:600;transition:background .15s}button:hover{background:#1d4ed8}button.secondary:hover{background:#dbeafe}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
+.file{font-size:14px;flex-wrap:wrap}.file span{flex:1 1 120px}.file button{padding:7px 12px;background:#e8eef8;color:#14213d}.file a{font-weight:600;text-decoration:none}
+#directQr{display:block;margin:20px auto 0;border:1px solid var(--line);padding:8px;border-radius:12px}
+#directNote,#clipStatus,#progress p{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#progress>div{padding:8px 0}progress{height:10px}
+#login{max-width:420px;margin:48px auto;padding:32px}#login input{width:100%;font-size:24px;letter-spacing:.25em;margin:12px 0}#login button{width:100%}
+#message:not(:empty){padding:12px 16px;background:#fff;border:1px solid var(--line);border-radius:10px}
+footer{letter-spacing:0}
+@media(max-width:720px){main{padding:14px}header{padding:16px;margin-bottom:16px}header h1{font-size:24px}#panel{grid-template-columns:1fr;gap:12px}section{padding:18px}#desktop{grid-column:auto}.qrgrid{gap:16px}.drop{min-height:120px}.actions button{flex:1}#login{margin:24px auto;padding:24px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
