@@ -1,0 +1,32 @@
+name: Windows offline build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt pytest httpx pyinstaller
+      - name: Test backend
+        run: python -m pytest -q
+      - name: Check frontend syntax
+        run: node --check static/app.js
+      - name: Build standalone executable
+        run: python -m PyInstaller --noconfirm --clean --onefile --name Transfer --add-data "static;static" --collect-submodules uvicorn --collect-submodules qrcode main.py
+      - name: Package application
+        shell: pwsh
+        run: |
+          Copy-Item README.md,firewall-private.bat,hotspot-settings.bat dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Transfer-2.0-Windows
+          path: dist/
+          if-no-files-found: error
